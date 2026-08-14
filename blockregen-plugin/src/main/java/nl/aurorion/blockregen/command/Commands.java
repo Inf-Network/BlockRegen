@@ -5,12 +5,14 @@ import com.google.common.collect.Lists;
 import nl.aurorion.blockregen.BlockRegenPlugin;
 import nl.aurorion.blockregen.Message;
 import nl.aurorion.blockregen.event.struct.PresetEvent;
+import nl.aurorion.blockregen.material.BlockRegenMaterial;
 import nl.aurorion.blockregen.preset.BlockPreset;
 import nl.aurorion.blockregen.regeneration.struct.RegenerationProcess;
 import nl.aurorion.blockregen.region.selection.RegionSelection;
 import nl.aurorion.blockregen.region.struct.RegenerationArea;
 import nl.aurorion.blockregen.region.struct.RegenerationRegion;
 import nl.aurorion.blockregen.region.struct.RegenerationWorld;
+import nl.aurorion.blockregen.region.struct.RespawnMode;
 import nl.aurorion.blockregen.util.Colors;
 import nl.aurorion.blockregen.util.Locations;
 import nl.aurorion.blockregen.util.Permissions;
@@ -818,6 +820,16 @@ public class Commands implements CommandExecutor {
             if (area instanceof RegenerationRegion) {
                 RegenerationRegion region = (RegenerationRegion) area;
                 message.append(String.format("  &7Area: &f%s &8- &f%s", Locations.locationToString(region.getMin()), Locations.locationToString(region.getMax()))).append('\n');
+                message.append(String.format("  &7Respawn mode: &f%s\n", region.getRespawnMode()));
+                if (region.getRespawnMode() == RespawnMode.RANDOM) {
+                    String eligible = region.getRandomEligibleBlocks() == null
+                            ? "preset replace-block"
+                            : region.getRandomEligibleBlocks().getMaterials().stream()
+                            .map(BlockRegenMaterial::getConfigurationString)
+                            .collect(Collectors.joining(", "));
+                    message.append(String.format("  &7Random candidates: &f%s &7(attempts: &f%d&7, allow origin: &f%s&7)\n",
+                            eligible, region.getRandomAttempts(), region.isRandomAllowOrigin()));
+                }
             } else if (area instanceof RegenerationWorld) {
                 RegenerationWorld world = (RegenerationWorld) area;
                 message.append("  &7World: &f").append(world.getWorldName()).append('\n');

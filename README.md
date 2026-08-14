@@ -6,6 +6,9 @@ You can download the latest version [here](https://github.com/Wertik/BlockRegen/
 
 Read through the [wiki](https://github.com/Wertik/BlockRegen/wiki) to get started with the plugin.
 
+The InfNetwork fork also provides bounded-region `FIXED` and `RANDOM` respawn modes for Hypixel-style mines.
+See the [Chinese setup guide](docs/HYPIXEL_MINING_MODES_ZH_CN.md).
+
 Watch a video about how this plugin works [here](https://www.youtube.com/watch?v=fiMwm317oaA&ab_channel=SoulStriker).
 
 ## Supported versions

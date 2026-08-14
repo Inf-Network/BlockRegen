@@ -3,4 +3,25 @@
 # Developer(s): Aurorion, Wertik1206
 # Version: ${project.version}
 
+# Hypixel-style respawn modes for bounded regions:
+#
+# Respawn-Mode: FIXED
+#   The original BlockRegen behaviour. The regenerated block returns at the position that was mined.
+#   Use replace-block: BEDROCK in Blocklist.yml for a Dwarven Mines style node.
+#
+# Respawn-Mode: RANDOM
+#   The mined position stays as its replace-block. After regen-delay, the regenerated material is placed on a random
+#   eligible block inside the same region. This mode is only supported for regions with Min/Max, not whole-world areas.
+#
+# Random-Respawn:
+#   # Blocks which a randomly respawned resource may replace. When omitted, each preset's replace-block is used.
+#   Eligible-Blocks:
+#     - STONE
+#   # Random coordinates checked for an eligible destination. Range: 1-10000.
+#   Attempts: 128
+#   # Whether the position originally mined may also be selected by the random search.
+#   Allow-Origin: false
+#
+# Complete examples are available in docs/HYPIXEL_MINING_MODES_ZH_CN.md in the source repository.
+
 Regions: {}

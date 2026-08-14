@@ -27,7 +27,7 @@ public class BlockRegenBlockRegenerationEvent extends BlockRegenBlockEvent imple
     private final RegenerationProcess regenerationProcess;
 
     public BlockRegenBlockRegenerationEvent(RegenerationProcess regenerationProcess) {
-        super(regenerationProcess.getBlock(), regenerationProcess.getPreset());
+        super(regenerationProcess.getRegenerationBlock(), regenerationProcess.getPreset());
         this.regenerationProcess = regenerationProcess;
     }
 

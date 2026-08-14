@@ -3,13 +3,17 @@ package nl.aurorion.blockregen.region;
 import com.google.common.base.Strings;
 import lombok.extern.java.Log;
 import nl.aurorion.blockregen.BlockRegenPlugin;
+import nl.aurorion.blockregen.ParseException;
 import nl.aurorion.blockregen.configuration.ConfigFile;
+import nl.aurorion.blockregen.material.BlockRegenMaterial;
 import nl.aurorion.blockregen.preset.BlockPreset;
+import nl.aurorion.blockregen.preset.material.TargetMaterial;
 import nl.aurorion.blockregen.region.selection.RegionSelection;
 import nl.aurorion.blockregen.region.struct.RawRegion;
 import nl.aurorion.blockregen.region.struct.RegenerationArea;
 import nl.aurorion.blockregen.region.struct.RegenerationRegion;
 import nl.aurorion.blockregen.region.struct.RegenerationWorld;
+import nl.aurorion.blockregen.region.struct.RespawnMode;
 import nl.aurorion.blockregen.util.Locations;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
@@ -20,6 +24,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Log
 public class RegionManager {
@@ -182,7 +187,11 @@ public class RegionManager {
 
         Boolean disableOtherBreak = ConfigFile.parseOptionalBoolean(section.get("Disable-Other-Break"));
 
-        RawRegion rawRegion = new RawRegion(name, minString, maxString, presets, all, priority, disableOtherBreak);
+        RespawnSettings respawnSettings = parseRespawnSettings(section, name);
+
+        RawRegion rawRegion = new RawRegion(name, minString, maxString, presets, all, priority, disableOtherBreak,
+                respawnSettings.mode, respawnSettings.eligibleBlocks, respawnSettings.attempts,
+                respawnSettings.allowOrigin);
 
         if (Strings.isNullOrEmpty(minString) || Strings.isNullOrEmpty(maxString)) {
             this.failedRegions.add(rawRegion);
@@ -223,10 +232,94 @@ public class RegionManager {
         this.loadedAreas.add(world);
     }
 
+    @NotNull
+    private RespawnSettings parseRespawnSettings(@NotNull ConfigurationSection section, @NotNull String regionName) {
+        RespawnMode mode;
+        String rawMode = section.getString("Respawn-Mode", RespawnMode.FIXED.name());
+        try {
+            mode = RespawnMode.parse(rawMode);
+        } catch (IllegalArgumentException e) {
+            log.warning(String.format("Invalid Respawn-Mode '%s' for region %s. Falling back to FIXED.", rawMode, regionName));
+            mode = RespawnMode.FIXED;
+        }
+
+        int attempts = section.getInt("Random-Respawn.Attempts", RegenerationRegion.DEFAULT_RANDOM_ATTEMPTS);
+        if (attempts < 1 || attempts > RegenerationRegion.MAX_RANDOM_ATTEMPTS) {
+            int clamped = Math.max(1, Math.min(RegenerationRegion.MAX_RANDOM_ATTEMPTS, attempts));
+            log.warning(String.format("Random-Respawn.Attempts for region %s must be between 1 and %d. Using %d.",
+                    regionName, RegenerationRegion.MAX_RANDOM_ATTEMPTS, clamped));
+            attempts = clamped;
+        }
+
+        boolean allowOrigin = section.getBoolean("Random-Respawn.Allow-Origin", false);
+        List<String> eligibleInputs = readStringOrList(section, "Random-Respawn.Eligible-Blocks");
+        TargetMaterial eligibleBlocks = null;
+
+        if (!eligibleInputs.isEmpty()) {
+            try {
+                eligibleBlocks = plugin.getMaterialManager().parseTargetMaterial(String.join(";", eligibleInputs));
+            } catch (ParseException e) {
+                log.warning(String.format("Invalid Random-Respawn.Eligible-Blocks for region %s: %s. " +
+                        "Falling back to FIXED to avoid overwriting unexpected blocks.", regionName, e.getMessage()));
+                mode = RespawnMode.FIXED;
+            }
+        }
+
+        return new RespawnSettings(mode, eligibleBlocks, attempts, allowOrigin);
+    }
+
+    @NotNull
+    private static List<String> readStringOrList(@NotNull ConfigurationSection section, @NotNull String path) {
+        if (section.isList(path)) {
+            return section.getStringList(path).stream()
+                    .filter(Objects::nonNull)
+                    .map(String::trim)
+                    .filter(value -> !value.isEmpty())
+                    .collect(Collectors.toList());
+        }
+
+        if (section.isString(path)) {
+            String value = section.getString(path);
+            if (value != null && !value.trim().isEmpty()) {
+                return Collections.singletonList(value.trim());
+            }
+        }
+
+        return Collections.emptyList();
+    }
+
+    private static void applyRespawnSettings(@NotNull RegenerationRegion region,
+                                             @NotNull RespawnSettings settings) {
+        region.setRespawnMode(settings.mode);
+        region.setRandomEligibleBlocks(settings.eligibleBlocks);
+        region.setRandomAttempts(settings.attempts);
+        region.setRandomAllowOrigin(settings.allowOrigin);
+    }
+
+    private static final class RespawnSettings {
+        private final RespawnMode mode;
+        @Nullable
+        private final TargetMaterial eligibleBlocks;
+        private final int attempts;
+        private final boolean allowOrigin;
+
+        private RespawnSettings(RespawnMode mode, @Nullable TargetMaterial eligibleBlocks,
+                                int attempts, boolean allowOrigin) {
+            this.mode = mode;
+            this.eligibleBlocks = eligibleBlocks;
+            this.attempts = attempts;
+            this.allowOrigin = allowOrigin;
+        }
+    }
+
     // Only attempt to reload the presets configured as they could've changed.
     // Reloading whole regions could lead to the regeneration disabling. Could hurt the builds etc.
     // -- Changed to preset names for regions, no need to reload, just print a warning when a preset is not loaded.
     public void reload() {
+
+        plugin.getFiles().getRegions().load();
+        FileConfiguration regions = plugin.getFiles().getRegions().getFileConfiguration();
+        ConfigurationSection root = regions.getConfigurationSection("Regions");
 
         for (RegenerationArea area : this.loadedAreas) {
             Collection<String> presets = area.getPresets();
@@ -237,6 +330,14 @@ public class RegionManager {
 
                 if (preset == null) {
                     log.warning(String.format("Preset %s isn't loaded, but is included in area %s.", presetName, area.getName()));
+                }
+            }
+
+            if (area instanceof RegenerationRegion && root != null) {
+                ConfigurationSection section = root.getConfigurationSection(area.getName());
+                if (section != null) {
+                    applyRespawnSettings((RegenerationRegion) area,
+                            parseRespawnSettings(section, area.getName()));
                 }
             }
         }
@@ -262,6 +363,15 @@ public class RegionManager {
             regionSection.set("All", rawRegion.isAll());
             regionSection.set("Presets", rawRegion.getBlockPresets());
             regionSection.set("Disable-Other-Break", rawRegion.getDisableOtherBreak());
+            regionSection.set("Priority", rawRegion.getPriority());
+            regionSection.set("Respawn-Mode", rawRegion.getRespawnMode().name());
+            regionSection.set("Random-Respawn.Attempts", rawRegion.getRandomAttempts());
+            regionSection.set("Random-Respawn.Allow-Origin", rawRegion.isRandomAllowOrigin());
+            regionSection.set("Random-Respawn.Eligible-Blocks", rawRegion.getRandomEligibleBlocks() == null
+                    ? null
+                    : rawRegion.getRandomEligibleBlocks().getMaterials().stream()
+                    .map(BlockRegenMaterial::getConfigurationString)
+                    .collect(Collectors.toList()));
         }
 
         for (RegenerationArea area : new HashSet<>(this.loadedAreas)) {

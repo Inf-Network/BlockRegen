@@ -12,6 +12,9 @@ import nl.aurorion.blockregen.material.BlockRegenMaterial;
 import nl.aurorion.blockregen.material.builtin.MinecraftMaterial;
 import nl.aurorion.blockregen.preset.BlockPreset;
 import nl.aurorion.blockregen.preset.FixedNumberValue;
+import nl.aurorion.blockregen.region.struct.RegenerationArea;
+import nl.aurorion.blockregen.region.struct.RegenerationRegion;
+import nl.aurorion.blockregen.region.struct.RespawnMode;
 import nl.aurorion.blockregen.util.Locations;
 import nl.aurorion.blockregen.version.api.NodeData;
 import org.bukkit.Bukkit;
@@ -33,6 +36,9 @@ public class RegenerationProcess {
     private SimpleLocation location;
 
     private transient Block block;
+
+    /** The destination selected for this regeneration attempt. The source block remains {@link #block}. */
+    private transient Block regenerationBlock;
 
     @Nullable
     private XMaterial originalMaterial;
@@ -89,6 +95,7 @@ public class RegenerationProcess {
 
         // Ensure to stop and null anything that ran before.
         stop();
+        this.regenerationBlock = null;
 
         BlockRegenPlugin plugin = BlockRegenPluginImpl.getInstance();
 
@@ -162,10 +169,11 @@ public class RegenerationProcess {
         //
         // Otherwise, throw this process away.
 
+        Block regenerationBlock = getRegenerationBlock();
         BlockRegenMaterial regenerateInto = getRegenerateInto();
 
         if (regenerateInto.requiresSolidGround() && preset.isCheckSolidGround()) {
-            Block below = this.block.getRelative(BlockFace.DOWN);
+            Block below = regenerationBlock.getRelative(BlockFace.DOWN);
             XMaterial belowType = plugin.getVersionManager().getMethods().getType(below);
             RegenerationProcess processBelow = plugin.getRegenerationManager().getProcess(below);
 
@@ -204,7 +212,7 @@ public class RegenerationProcess {
 
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             if (preset.getRegenerationParticle() != null) {
-                plugin.getParticleManager().displayParticle(preset.getRegenerationParticle(), block);
+                plugin.getParticleManager().displayParticle(preset.getRegenerationParticle(), regenerationBlock);
             }
         });
 
@@ -216,11 +224,12 @@ public class RegenerationProcess {
      */
     public void regenerateBlock() {
         // Set type
+        Block regenerationBlock = getRegenerationBlock();
         BlockRegenMaterial regenerateInto = getRegenerateInto();
 
         // -- Regenerate farmland under crops
         if (regenerateInto.requiresFarmland()) {
-            Block under = block.getRelative(BlockFace.DOWN);
+            Block under = regenerationBlock.getRelative(BlockFace.DOWN);
             XMaterial underType = BlockRegenPluginImpl.getInstance().getVersionManager().getMethods().getType(under);
 
             if (underType != XMaterial.FARMLAND) {
@@ -228,12 +237,57 @@ public class RegenerationProcess {
             }
         }
 
-        regenerateInto.setType(block);
+        regenerateInto.setType(regenerationBlock);
         if (regenerateInto.applyOriginalData()) {
-            getOriginalMaterial().applyData(block);
+            getOriginalMaterial().applyData(regenerationBlock);
         }
-        regenerateInto.applyData(block); // Override with configured data if any
+        regenerateInto.applyData(regenerationBlock); // Override with configured data if any
         log.fine(() -> "Regenerated " + this);
+    }
+
+    /**
+     * Return the block that will receive the regenerated material.
+     *
+     * <p>For the backwards-compatible FIXED mode this is always the source block. RANDOM mode resolves one eligible
+     * candidate inside the process region and caches it for the remainder of this regeneration attempt.</p>
+     */
+    @NotNull
+    public Block getRegenerationBlock() {
+        if (regenerationBlock != null) {
+            return regenerationBlock;
+        }
+
+        Block source = getBlock();
+        BlockRegenPlugin plugin = BlockRegenPluginImpl.getInstance();
+
+        if (regionName == null) {
+            this.regenerationBlock = source;
+            return regenerationBlock;
+        }
+
+        RegenerationArea area = plugin.getRegionManager().getArea(regionName);
+        if (!(area instanceof RegenerationRegion)) {
+            this.regenerationBlock = source;
+            return regenerationBlock;
+        }
+
+        RegenerationRegion region = (RegenerationRegion) area;
+        if (region.getRespawnMode() != RespawnMode.RANDOM) {
+            this.regenerationBlock = source;
+            return regenerationBlock;
+        }
+
+        this.regenerationBlock = region.selectRespawnBlock(source, getReplaceMaterial(), plugin.getRandom(), candidate -> {
+            RegenerationProcess existing = plugin.getRegenerationManager().getProcess(candidate);
+            if (existing != null && existing != this) {
+                return false;
+            }
+
+            // Respect region priority and do not place into an overlapping, higher-priority area.
+            return plugin.getRegionManager().getArea(candidate) == area;
+        });
+
+        return regenerationBlock;
     }
 
     // Revert process to original material.
@@ -397,13 +451,14 @@ public class RegenerationProcess {
 
     @Override
     public String toString() {
-        return String.format("{id=%s; task=%s; presetName=%s; worldName=%s; regionName=%s; block=%s; originalData=%s; originalMaterial=%s; originalCustomMaterial=%s; regenerateInto=%s; replaceMaterial=%s; timeLeft=%d; regenerationTime=%d}",
+        return String.format("{id=%s; task=%s; presetName=%s; worldName=%s; regionName=%s; block=%s; regenerationBlock=%s; originalData=%s; originalMaterial=%s; originalCustomMaterial=%s; regenerateInto=%s; replaceMaterial=%s; timeLeft=%d; regenerationTime=%d}",
                 id,
                 task == null ? "null" : task.getTaskId(),
                 presetName,
                 worldName,
                 regionName,
                 block == null ? "null" : Locations.locationToString(block.getLocation()),
+                regenerationBlock == null ? "unresolved" : Locations.locationToString(regenerationBlock.getLocation()),
                 originalData,
                 originalMaterial,
                 originalCustomMaterial,

@@ -2,8 +2,10 @@ package nl.aurorion.blockregen.region.struct;
 
 import lombok.Getter;
 import lombok.Setter;
+import nl.aurorion.blockregen.preset.material.TargetMaterial;
 import nl.aurorion.blockregen.util.Locations;
 import org.bukkit.Location;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
@@ -29,10 +31,30 @@ public class RawRegion {
     private final Boolean disableOtherBreak;
 
     @Getter
+    private final RespawnMode respawnMode;
+
+    @Getter
+    @Nullable
+    private final TargetMaterial randomEligibleBlocks;
+
+    @Getter
+    private final int randomAttempts;
+
+    @Getter
+    private final boolean randomAllowOrigin;
+
+    @Getter
     @Setter
     private boolean reattempt = false;
 
     public RawRegion(String name, String min, String max, List<String> blockPresets, boolean all, int priority, Boolean disableOtherBreak) {
+        this(name, min, max, blockPresets, all, priority, disableOtherBreak, RespawnMode.FIXED, null,
+                RegenerationRegion.DEFAULT_RANDOM_ATTEMPTS, false);
+    }
+
+    public RawRegion(String name, String min, String max, List<String> blockPresets, boolean all, int priority,
+                     Boolean disableOtherBreak, RespawnMode respawnMode,
+                     @Nullable TargetMaterial randomEligibleBlocks, int randomAttempts, boolean randomAllowOrigin) {
         this.name = name;
         this.min = min;
         this.max = max;
@@ -40,6 +62,10 @@ public class RawRegion {
         this.all = all;
         this.priority = priority;
         this.disableOtherBreak = disableOtherBreak;
+        this.respawnMode = respawnMode;
+        this.randomEligibleBlocks = randomEligibleBlocks;
+        this.randomAttempts = randomAttempts;
+        this.randomAllowOrigin = randomAllowOrigin;
     }
 
     public RegenerationRegion build() {
@@ -57,6 +83,10 @@ public class RawRegion {
         region.setDisableOtherBreak(disableOtherBreak);
         region.setPriority(priority);
         region.setAll(all);
+        region.setRespawnMode(respawnMode);
+        region.setRandomEligibleBlocks(randomEligibleBlocks);
+        region.setRandomAttempts(randomAttempts);
+        region.setRandomAllowOrigin(randomAllowOrigin);
         return region;
     }
 }
