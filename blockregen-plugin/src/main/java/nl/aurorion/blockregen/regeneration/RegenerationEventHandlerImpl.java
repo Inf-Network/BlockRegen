@@ -15,6 +15,7 @@ import nl.aurorion.blockregen.preset.drop.DropItem;
 import nl.aurorion.blockregen.preset.drop.ExperienceDrop;
 import nl.aurorion.blockregen.regeneration.struct.RegenerationProcess;
 import nl.aurorion.blockregen.region.struct.RegenerationArea;
+import nl.aurorion.blockregen.region.struct.RegenerationRegion;
 import nl.aurorion.blockregen.util.*;
 import org.bukkit.*;
 import org.bukkit.block.Block;
@@ -23,6 +24,7 @@ import org.bukkit.block.BlockState;
 import org.bukkit.entity.ExperienceOrb;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
@@ -55,7 +57,8 @@ public class RegenerationEventHandlerImpl implements RegenerationEventHandler {
                 return;
             }
 
-            if (existingProcess.getRegenerationTime() > System.currentTimeMillis()) {
+            if (existingProcess.getRegenerationTime() > System.currentTimeMillis()
+                    && !isMineableDepletionStage(existingProcess, block, type)) {
                 log.fine(() -> String.format("Block is regenerating. Process: %s", existingProcess));
                 eventControl.cancel();
                 return;
@@ -112,6 +115,15 @@ public class RegenerationEventHandlerImpl implements RegenerationEventHandler {
         }
 
         log.fine(() -> String.format("Handling %s.", Locations.locationToString(block.getLocation())));
+
+        if (type == RegenerationEventType.BLOCK_BREAK && area instanceof RegenerationRegion) {
+            RegenerationRegion region = (RegenerationRegion) area;
+            XMaterial nextMaterial = region.getNextDepletionMaterial(plugin.getBlockType(block));
+            if (nextMaterial != null) {
+                handleDepletionBreak(block, event, region, nextMaterial);
+                return;
+            }
+        }
 
         BlockPreset preset = plugin.getPresetManager().getPreset(block, area);
 
@@ -224,6 +236,42 @@ public class RegenerationEventHandlerImpl implements RegenerationEventHandler {
 
         RegenerationProcess process = plugin.getRegenerationManager().createProcess(block, preset, area);
         handleBreak(process, preset, block, player, vanillaExperience);
+    }
+
+    private boolean isMineableDepletionStage(@NotNull RegenerationProcess process,
+                                              @NotNull Block block,
+                                              @NotNull RegenerationEventType type) {
+        if (type != RegenerationEventType.BLOCK_BREAK || process.getRegionName() == null) {
+            return false;
+        }
+
+        RegenerationArea processArea = plugin.getRegionManager().getArea(process.getRegionName());
+        if (!(processArea instanceof RegenerationRegion)
+                || plugin.getRegionManager().getArea(block) != processArea) {
+            return false;
+        }
+
+        RegenerationRegion region = (RegenerationRegion) processArea;
+        return region.getNextDepletionMaterial(plugin.getBlockType(block)) != null;
+    }
+
+    private <E extends Event> void handleDepletionBreak(@NotNull Block block,
+                                                         @NotNull E event,
+                                                         @NotNull RegenerationRegion region,
+                                                         @NotNull XMaterial nextMaterial) {
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            // Respect protection plugins or other listeners which cancel after BlockRegen's HIGH listener.
+            if (event instanceof Cancellable && ((Cancellable) event).isCancelled()) {
+                return;
+            }
+
+            if (nextMaterial == region.getDepletionExhaustedBlock()) {
+                plugin.getRegenerationManager().scheduleDepletionReset(block, nextMaterial,
+                        region.getDepletionBaseBlock(), region.getDepletionResetDelay());
+            } else {
+                plugin.getVersionManager().getMethods().setType(block, nextMaterial);
+            }
+        });
     }
 
     // Check for supported protection plugins' regions and settings.

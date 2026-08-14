@@ -1,5 +1,6 @@
 package nl.aurorion.blockregen.region.struct;
 
+import com.cryptomorin.xseries.XMaterial;
 import lombok.Getter;
 import lombok.Setter;
 import nl.aurorion.blockregen.material.BlockRegenMaterial;
@@ -20,6 +21,8 @@ public class RegenerationRegion extends RegenerationArea {
 
     public static final int DEFAULT_RANDOM_ATTEMPTS = 128;
     public static final int MAX_RANDOM_ATTEMPTS = 10_000;
+    public static final int DEFAULT_DEPLETION_RESET_DELAY = 5;
+    public static final int MAX_DEPLETION_RESET_DELAY = 86_400;
 
     @Getter
     private final Location min;
@@ -41,6 +44,25 @@ public class RegenerationRegion extends RegenerationArea {
     @Getter
     @Setter
     private boolean randomAllowOrigin = false;
+
+    @Getter
+    @Setter
+    private boolean depletionChainEnabled = false;
+
+    @Getter
+    @Setter
+    private XMaterial depletionBaseBlock = XMaterial.STONE;
+
+    @Getter
+    @Setter
+    private XMaterial depletionWornBlock = XMaterial.COBBLESTONE;
+
+    @Getter
+    @Setter
+    private XMaterial depletionExhaustedBlock = XMaterial.BEDROCK;
+
+    @Getter
+    private int depletionResetDelay = DEFAULT_DEPLETION_RESET_DELAY;
 
     public RegenerationRegion(String name, Location min, Location max) {
         super(name);
@@ -65,6 +87,29 @@ public class RegenerationRegion extends RegenerationArea {
         this.randomAttempts = Math.max(1, Math.min(MAX_RANDOM_ATTEMPTS, randomAttempts));
     }
 
+    public void setDepletionResetDelay(int depletionResetDelay) {
+        this.depletionResetDelay = Math.max(1, Math.min(MAX_DEPLETION_RESET_DELAY, depletionResetDelay));
+    }
+
+    public boolean isDepletionChainActive() {
+        return depletionChainEnabled && respawnMode == RespawnMode.RANDOM;
+    }
+
+    @Nullable
+    public XMaterial getNextDepletionMaterial(@NotNull XMaterial current) {
+        if (!isDepletionChainActive()) {
+            return null;
+        }
+
+        if (current == depletionBaseBlock) {
+            return depletionWornBlock;
+        }
+        if (current == depletionWornBlock) {
+            return depletionExhaustedBlock;
+        }
+        return null;
+    }
+
     /**
      * Resolve a destination for a completed regeneration process.
      *
@@ -78,6 +123,18 @@ public class RegenerationRegion extends RegenerationArea {
                                     @NotNull BlockRegenMaterial replacementMaterial,
                                     @NotNull Random random,
                                     @NotNull Predicate<Block> isAvailable) {
+        Block selected = findRespawnBlock(original, replacementMaterial, random, isAvailable);
+        return selected == null ? original : selected;
+    }
+
+    /**
+     * Find a valid RANDOM destination, returning {@code null} when the candidate pool is temporarily exhausted.
+     */
+    @Nullable
+    public Block findRespawnBlock(@NotNull Block original,
+                                  @NotNull BlockRegenMaterial replacementMaterial,
+                                  @NotNull Random random,
+                                  @NotNull Predicate<Block> isAvailable) {
         if (respawnMode != RespawnMode.RANDOM) {
             return original;
         }
@@ -114,7 +171,7 @@ public class RegenerationRegion extends RegenerationArea {
             }
         }
 
-        return original;
+        return null;
     }
 
     private static boolean sameCoordinates(Block block, int x, int y, int z) {
@@ -143,6 +200,11 @@ public class RegenerationRegion extends RegenerationArea {
                 : this.randomEligibleBlocks.getMaterials().stream()
                 .map(BlockRegenMaterial::getConfigurationString)
                 .collect(Collectors.toList()));
+        section.set("Depletion-Chain.Enabled", this.depletionChainEnabled);
+        section.set("Depletion-Chain.Base-Block", this.depletionBaseBlock.name());
+        section.set("Depletion-Chain.Worn-Block", this.depletionWornBlock.name());
+        section.set("Depletion-Chain.Exhausted-Block", this.depletionExhaustedBlock.name());
+        section.set("Depletion-Chain.Reset-Delay", this.depletionResetDelay);
     }
 
     @Override
@@ -157,6 +219,11 @@ public class RegenerationRegion extends RegenerationArea {
                 ", respawnMode=" + respawnMode +
                 ", randomAttempts=" + randomAttempts +
                 ", randomAllowOrigin=" + randomAllowOrigin +
+                ", depletionChainEnabled=" + depletionChainEnabled +
+                ", depletionBaseBlock=" + depletionBaseBlock +
+                ", depletionWornBlock=" + depletionWornBlock +
+                ", depletionExhaustedBlock=" + depletionExhaustedBlock +
+                ", depletionResetDelay=" + depletionResetDelay +
                 '}';
     }
 }

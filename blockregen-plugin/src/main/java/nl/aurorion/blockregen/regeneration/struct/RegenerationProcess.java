@@ -31,6 +31,8 @@ import java.util.UUID;
 @Data
 public class RegenerationProcess {
 
+    private static final long RANDOM_CANDIDATE_RETRY_DELAY = 1_000L;
+
     private UUID id;
 
     private SimpleLocation location;
@@ -120,7 +122,11 @@ public class RegenerationProcess {
             }
         }
 
-        Bukkit.getScheduler().runTask(plugin, this::replaceBlock);
+        // A process resumed inside an active depletion chain must not flatten STONE/COBBLESTONE/BEDROCK back to the
+        // preset replacement. New processes still start on their configured ore and therefore take the normal path.
+        if (!isDepletionSourceState()) {
+            Bukkit.getScheduler().runTask(plugin, this::replaceBlock);
+        }
 
         // No regeneration will be happening. Don't start the task.
         if (!shouldRegenerate()) {
@@ -169,7 +175,15 @@ public class RegenerationProcess {
         //
         // Otherwise, throw this process away.
 
-        Block regenerationBlock = getRegenerationBlock();
+        if (!resolveRegenerationBlock()) {
+            this.timeLeft = RANDOM_CANDIDATE_RETRY_DELAY;
+            this.regenerationTime = System.currentTimeMillis() + timeLeft;
+            startTask();
+            log.fine(() -> "No eligible RANDOM respawn block is currently available for " + this + ". Retrying.");
+            return;
+        }
+
+        Block regenerationBlock = this.regenerationBlock;
         BlockRegenMaterial regenerateInto = getRegenerateInto();
 
         if (regenerateInto.requiresSolidGround() && preset.isCheckSolidGround()) {
@@ -257,29 +271,46 @@ public class RegenerationProcess {
             return regenerationBlock;
         }
 
+        resolveRegenerationBlock();
+        return regenerationBlock == null ? getBlock() : regenerationBlock;
+    }
+
+    /**
+     * Resolve and cache a completion destination. An active depletion chain deliberately returns false instead of
+     * falling back to a worn/exhausted source block, allowing the process to retry after terrain becomes eligible.
+     */
+    private boolean resolveRegenerationBlock() {
+        if (regenerationBlock != null) {
+            return true;
+        }
+
         Block source = getBlock();
         BlockRegenPlugin plugin = BlockRegenPluginImpl.getInstance();
 
         if (regionName == null) {
             this.regenerationBlock = source;
-            return regenerationBlock;
+            return true;
         }
 
         RegenerationArea area = plugin.getRegionManager().getArea(regionName);
         if (!(area instanceof RegenerationRegion)) {
             this.regenerationBlock = source;
-            return regenerationBlock;
+            return true;
         }
 
         RegenerationRegion region = (RegenerationRegion) area;
         if (region.getRespawnMode() != RespawnMode.RANDOM) {
             this.regenerationBlock = source;
-            return regenerationBlock;
+            return true;
         }
 
-        this.regenerationBlock = region.selectRespawnBlock(source, getReplaceMaterial(), plugin.getRandom(), candidate -> {
+        Block selected = region.findRespawnBlock(source, getReplaceMaterial(), plugin.getRandom(), candidate -> {
             RegenerationProcess existing = plugin.getRegenerationManager().getProcess(candidate);
             if (existing != null && existing != this) {
+                return false;
+            }
+
+            if (plugin.getRegenerationManager().hasDepletionReset(candidate)) {
                 return false;
             }
 
@@ -287,7 +318,35 @@ public class RegenerationProcess {
             return plugin.getRegionManager().getArea(candidate) == area;
         });
 
-        return regenerationBlock;
+        if (selected == null && region.isDepletionChainActive()) {
+            return false;
+        }
+
+        this.regenerationBlock = selected == null ? source : selected;
+        return true;
+    }
+
+    /** Whether the source currently holds a terrain stage managed by an active RANDOM depletion chain. */
+    public boolean isDepletionSourceState() {
+        if (block == null || regionName == null) {
+            return false;
+        }
+
+        BlockRegenPlugin plugin = BlockRegenPluginImpl.getInstance();
+        RegenerationArea area = plugin.getRegionManager().getArea(regionName);
+        if (!(area instanceof RegenerationRegion)) {
+            return false;
+        }
+
+        RegenerationRegion region = (RegenerationRegion) area;
+        if (!region.isDepletionChainActive()) {
+            return false;
+        }
+
+        XMaterial current = plugin.getBlockType(block);
+        return current == region.getDepletionBaseBlock()
+                || current == region.getDepletionWornBlock()
+                || current == region.getDepletionExhaustedBlock();
     }
 
     // Revert process to original material.

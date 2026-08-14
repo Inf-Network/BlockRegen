@@ -1,5 +1,6 @@
 package nl.aurorion.blockregen.region;
 
+import com.cryptomorin.xseries.XMaterial;
 import com.google.common.base.Strings;
 import lombok.extern.java.Log;
 import nl.aurorion.blockregen.BlockRegenPlugin;
@@ -191,7 +192,9 @@ public class RegionManager {
 
         RawRegion rawRegion = new RawRegion(name, minString, maxString, presets, all, priority, disableOtherBreak,
                 respawnSettings.mode, respawnSettings.eligibleBlocks, respawnSettings.attempts,
-                respawnSettings.allowOrigin);
+                respawnSettings.allowOrigin, respawnSettings.depletionChainEnabled,
+                respawnSettings.depletionBaseBlock, respawnSettings.depletionWornBlock,
+                respawnSettings.depletionExhaustedBlock, respawnSettings.depletionResetDelay);
 
         if (Strings.isNullOrEmpty(minString) || Strings.isNullOrEmpty(maxString)) {
             this.failedRegions.add(rawRegion);
@@ -265,7 +268,55 @@ public class RegionManager {
             }
         }
 
-        return new RespawnSettings(mode, eligibleBlocks, attempts, allowOrigin);
+        boolean depletionChainEnabled = section.getBoolean("Depletion-Chain.Enabled", false);
+        XMaterial depletionBaseBlock = parseDepletionMaterial(section, regionName,
+                "Depletion-Chain.Base-Block", XMaterial.STONE);
+        XMaterial depletionWornBlock = parseDepletionMaterial(section, regionName,
+                "Depletion-Chain.Worn-Block", XMaterial.COBBLESTONE);
+        XMaterial depletionExhaustedBlock = parseDepletionMaterial(section, regionName,
+                "Depletion-Chain.Exhausted-Block", XMaterial.BEDROCK);
+
+        int depletionResetDelay = section.getInt("Depletion-Chain.Reset-Delay",
+                RegenerationRegion.DEFAULT_DEPLETION_RESET_DELAY);
+        if (depletionResetDelay < 1 || depletionResetDelay > RegenerationRegion.MAX_DEPLETION_RESET_DELAY) {
+            int clamped = Math.max(1, Math.min(RegenerationRegion.MAX_DEPLETION_RESET_DELAY, depletionResetDelay));
+            log.warning(String.format("Depletion-Chain.Reset-Delay for region %s must be between 1 and %d. Using %d.",
+                    regionName, RegenerationRegion.MAX_DEPLETION_RESET_DELAY, clamped));
+            depletionResetDelay = clamped;
+        }
+
+        if (depletionChainEnabled && mode != RespawnMode.RANDOM) {
+            log.warning(String.format("Depletion-Chain is enabled for region %s, but Respawn-Mode is not RANDOM. " +
+                    "The depletion chain will stay disabled.", regionName));
+            depletionChainEnabled = false;
+        }
+
+        if (depletionChainEnabled && (depletionBaseBlock == depletionWornBlock
+                || depletionBaseBlock == depletionExhaustedBlock
+                || depletionWornBlock == depletionExhaustedBlock)) {
+            log.warning(String.format("Depletion-Chain materials for region %s must be distinct. " +
+                    "The depletion chain will stay disabled.", regionName));
+            depletionChainEnabled = false;
+        }
+
+        return new RespawnSettings(mode, eligibleBlocks, attempts, allowOrigin, depletionChainEnabled,
+                depletionBaseBlock, depletionWornBlock, depletionExhaustedBlock, depletionResetDelay);
+    }
+
+    @NotNull
+    private static XMaterial parseDepletionMaterial(@NotNull ConfigurationSection section,
+                                                     @NotNull String regionName,
+                                                     @NotNull String path,
+                                                     @NotNull XMaterial fallback) {
+        String input = section.getString(path, fallback.name());
+        Optional<XMaterial> material = XMaterial.matchXMaterial(input == null ? fallback.name() : input.trim());
+        if (material.isPresent()) {
+            return material.get();
+        }
+
+        log.warning(String.format("Invalid %s '%s' for region %s. Using %s.",
+                path, input, regionName, fallback.name()));
+        return fallback;
     }
 
     @NotNull
@@ -294,6 +345,11 @@ public class RegionManager {
         region.setRandomEligibleBlocks(settings.eligibleBlocks);
         region.setRandomAttempts(settings.attempts);
         region.setRandomAllowOrigin(settings.allowOrigin);
+        region.setDepletionChainEnabled(settings.depletionChainEnabled);
+        region.setDepletionBaseBlock(settings.depletionBaseBlock);
+        region.setDepletionWornBlock(settings.depletionWornBlock);
+        region.setDepletionExhaustedBlock(settings.depletionExhaustedBlock);
+        region.setDepletionResetDelay(settings.depletionResetDelay);
     }
 
     private static final class RespawnSettings {
@@ -302,13 +358,25 @@ public class RegionManager {
         private final TargetMaterial eligibleBlocks;
         private final int attempts;
         private final boolean allowOrigin;
+        private final boolean depletionChainEnabled;
+        private final XMaterial depletionBaseBlock;
+        private final XMaterial depletionWornBlock;
+        private final XMaterial depletionExhaustedBlock;
+        private final int depletionResetDelay;
 
         private RespawnSettings(RespawnMode mode, @Nullable TargetMaterial eligibleBlocks,
-                                int attempts, boolean allowOrigin) {
+                                int attempts, boolean allowOrigin, boolean depletionChainEnabled,
+                                XMaterial depletionBaseBlock, XMaterial depletionWornBlock,
+                                XMaterial depletionExhaustedBlock, int depletionResetDelay) {
             this.mode = mode;
             this.eligibleBlocks = eligibleBlocks;
             this.attempts = attempts;
             this.allowOrigin = allowOrigin;
+            this.depletionChainEnabled = depletionChainEnabled;
+            this.depletionBaseBlock = depletionBaseBlock;
+            this.depletionWornBlock = depletionWornBlock;
+            this.depletionExhaustedBlock = depletionExhaustedBlock;
+            this.depletionResetDelay = depletionResetDelay;
         }
     }
 
@@ -372,6 +440,11 @@ public class RegionManager {
                     : rawRegion.getRandomEligibleBlocks().getMaterials().stream()
                     .map(BlockRegenMaterial::getConfigurationString)
                     .collect(Collectors.toList()));
+            regionSection.set("Depletion-Chain.Enabled", rawRegion.isDepletionChainEnabled());
+            regionSection.set("Depletion-Chain.Base-Block", rawRegion.getDepletionBaseBlock().name());
+            regionSection.set("Depletion-Chain.Worn-Block", rawRegion.getDepletionWornBlock().name());
+            regionSection.set("Depletion-Chain.Exhausted-Block", rawRegion.getDepletionExhaustedBlock().name());
+            regionSection.set("Depletion-Chain.Reset-Delay", rawRegion.getDepletionResetDelay());
         }
 
         for (RegenerationArea area : new HashSet<>(this.loadedAreas)) {

@@ -1,5 +1,6 @@
 package nl.aurorion.blockregen.region.struct;
 
+import com.cryptomorin.xseries.XMaterial;
 import lombok.Getter;
 import lombok.Setter;
 import nl.aurorion.blockregen.preset.material.TargetMaterial;
@@ -44,17 +45,43 @@ public class RawRegion {
     private final boolean randomAllowOrigin;
 
     @Getter
+    private final boolean depletionChainEnabled;
+
+    @Getter
+    private final XMaterial depletionBaseBlock;
+
+    @Getter
+    private final XMaterial depletionWornBlock;
+
+    @Getter
+    private final XMaterial depletionExhaustedBlock;
+
+    @Getter
+    private final int depletionResetDelay;
+
+    @Getter
     @Setter
     private boolean reattempt = false;
 
     public RawRegion(String name, String min, String max, List<String> blockPresets, boolean all, int priority, Boolean disableOtherBreak) {
         this(name, min, max, blockPresets, all, priority, disableOtherBreak, RespawnMode.FIXED, null,
-                RegenerationRegion.DEFAULT_RANDOM_ATTEMPTS, false);
+                RegenerationRegion.DEFAULT_RANDOM_ATTEMPTS, false, false, XMaterial.STONE,
+                XMaterial.COBBLESTONE, XMaterial.BEDROCK, RegenerationRegion.DEFAULT_DEPLETION_RESET_DELAY);
     }
 
     public RawRegion(String name, String min, String max, List<String> blockPresets, boolean all, int priority,
                      Boolean disableOtherBreak, RespawnMode respawnMode,
                      @Nullable TargetMaterial randomEligibleBlocks, int randomAttempts, boolean randomAllowOrigin) {
+        this(name, min, max, blockPresets, all, priority, disableOtherBreak, respawnMode, randomEligibleBlocks,
+                randomAttempts, randomAllowOrigin, false, XMaterial.STONE, XMaterial.COBBLESTONE,
+                XMaterial.BEDROCK, RegenerationRegion.DEFAULT_DEPLETION_RESET_DELAY);
+    }
+
+    public RawRegion(String name, String min, String max, List<String> blockPresets, boolean all, int priority,
+                     Boolean disableOtherBreak, RespawnMode respawnMode,
+                     @Nullable TargetMaterial randomEligibleBlocks, int randomAttempts, boolean randomAllowOrigin,
+                     boolean depletionChainEnabled, XMaterial depletionBaseBlock, XMaterial depletionWornBlock,
+                     XMaterial depletionExhaustedBlock, int depletionResetDelay) {
         this.name = name;
         this.min = min;
         this.max = max;
@@ -66,6 +93,11 @@ public class RawRegion {
         this.randomEligibleBlocks = randomEligibleBlocks;
         this.randomAttempts = randomAttempts;
         this.randomAllowOrigin = randomAllowOrigin;
+        this.depletionChainEnabled = depletionChainEnabled;
+        this.depletionBaseBlock = depletionBaseBlock;
+        this.depletionWornBlock = depletionWornBlock;
+        this.depletionExhaustedBlock = depletionExhaustedBlock;
+        this.depletionResetDelay = depletionResetDelay;
     }
 
     public RegenerationRegion build() {
@@ -87,6 +119,11 @@ public class RawRegion {
         region.setRandomEligibleBlocks(randomEligibleBlocks);
         region.setRandomAttempts(randomAttempts);
         region.setRandomAllowOrigin(randomAllowOrigin);
+        region.setDepletionChainEnabled(depletionChainEnabled);
+        region.setDepletionBaseBlock(depletionBaseBlock);
+        region.setDepletionWornBlock(depletionWornBlock);
+        region.setDepletionExhaustedBlock(depletionExhaustedBlock);
+        region.setDepletionResetDelay(depletionResetDelay);
         return region;
     }
 }

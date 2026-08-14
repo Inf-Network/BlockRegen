@@ -7,7 +7,9 @@
 | `FIXED` | 方块先变成 `replace-block`，倒计时结束后在原坐标恢复 | 矮人矿山式固定矿点 |
 | `RANDOM` | 原坐标保留 `replace-block`，倒计时结束后在同一区域的随机合格方块上恢复 | 普通矿区随机补矿 |
 
-旧版 `Regions.yml` 没有 `Respawn-Mode` 时会自动使用 `FIXED`，升级不会改变现有矿区行为。
+`RANDOM` 还可以开启可连续开采的枯竭链：`矿石 → 石头 → 圆石 → 基岩 → 石头`。矿石随机补给与基岩恢复分别计时，互不覆盖。
+
+旧版 `Regions.yml` 没有 `Respawn-Mode` 时会自动使用 `FIXED`；`Depletion-Chain.Enabled` 默认为 `false`，升级不会改变现有矿区行为。
 
 ## 一、安装或升级
 
@@ -94,6 +96,12 @@ Regions:
         - STONE
       Attempts: 256
       Allow-Origin: false
+    Depletion-Chain:
+      Enabled: true
+      Base-Block: STONE
+      Worn-Block: COBBLESTONE
+      Exhausted-Block: BEDROCK
+      Reset-Delay: 5
 ```
 
 执行：
@@ -103,16 +111,33 @@ Regions:
 /br regions
 ```
 
-现在挖掉煤矿后，原位置变成石头；5 秒后，煤矿会覆盖同一区域内随机选中的一块石头。铁矿同理。每次挖掘只是移动并补回一个资源，不会凭空增加矿石总量，所以需要先在矿区内放置初始矿石。
+现在同一个格子可以连续开采：
+
+1. 挖掉煤矿后，原位置变成石头，同时建立一笔“待补回煤矿”。
+2. 继续挖石头，它会变成圆石；继续挖圆石，它会变成基岩。
+3. 基岩经过 `Reset-Delay` 后回到石头。
+4. 煤矿自己的 `regen-delay` 到期后，会在区域内另一块合格石头上随机补回；如果暂时没有石头，插件每秒重试，不会覆盖圆石或基岩。
+
+铁矿同理。一次矿石开采只会补回一个资源，不会凭空增加矿石总量，所以需要先在矿区内放置初始矿石。石头和圆石阶段保留原版掉落行为。
 
 ### RANDOM 参数说明
 
 - `Eligible-Blocks`：允许被新矿石覆盖的“底材”，不是要生成的矿石列表。建议明确填写，避免覆盖建筑方块。
 - 不填写 `Eligible-Blocks`：使用当前预设实际选中的 `replace-block` 作为底材。若 `replace-block` 未配置，它默认为空气，因此随机矿区强烈建议明确配置这两项。
 - `Attempts`：每次恢复最多尝试的随机坐标数量，范围 `1-10000`，默认 `128`。矿区很大或合格底材很稀少时可提高到 `256` 或 `512`，不要无意义地设为 `10000`。
-- `Allow-Origin: false`：正常随机搜索时不选择刚挖的位置。如果所有尝试都失败，插件仍会安全回退到原位置，防止矿石永久消失。
+- `Allow-Origin: false`：正常随机搜索时不选择刚挖的位置。枯竭链关闭时，搜索失败会安全回退到原位置；枯竭链开启时会保留待补矿进程并每秒重试，防止覆盖圆石或基岩。
 - 随机搜索不会为了找矿点强制加载远处区块，也不会覆盖另一个正在恢复的方块或更高优先级区域。
 - `regen-delay` 建议至少为 `1` 秒；设为 `0` 时方块会立即恢复，通常看不到随机补矿过程。
+
+### 枯竭链参数说明
+
+- `Enabled`：只有同时使用 `Respawn-Mode: RANDOM` 时才会生效。
+- `Base-Block`：矿石挖完后的基础底材，同时也是基岩最终恢复的方块；对应示例中的石头。
+- `Worn-Block`：挖掉基础底材后出现的第二阶段；对应圆石。
+- `Exhausted-Block`：挖掉第二阶段后出现的不可开采阶段；建议使用基岩。
+- `Reset-Delay`：枯竭方块恢复为 `Base-Block` 的秒数，范围 `1-86400`，默认 `5`。
+- 三种材料必须互不相同。材料名无效或重复时，控制台会警告并使用安全默认值或停用枯竭链。
+- 枯竭链会优先处理区域内的基础底材与第二阶段，即使 `Disable-Other-Break: true` 也可以继续开采；区域权限、方块权限和领地保护仍然生效。
 
 ## 四、方案二：矮人矿山式固定矿点
 
@@ -175,9 +200,11 @@ Blocks:
 ### RANDOM
 
 1. `/br regions` 显示 `Respawn mode: RANDOM`，并显示候选底材和尝试次数。
-2. 挖掉一块矿石后，原位置变成石头。
-3. 倒计时结束后，同一区域另一块合格石头变成矿石。
-4. 矿石总数在完成一次恢复后保持不变。
+2. 开启枯竭链时还显示 `STONE -> COBBLESTONE -> BEDROCK` 和恢复秒数。
+3. 挖掉矿石后原位置变成石头；继续挖后依次变成圆石、基岩。
+4. 基岩在 `Reset-Delay` 后变回石头。
+5. 矿石倒计时结束后，同一区域另一块合格石头变成矿石。
+6. 矿石总数在完成一次恢复后保持不变。
 
 ### FIXED
 
@@ -189,7 +216,7 @@ Blocks:
 
 ## 七、常见问题
 
-### RANDOM 总是回到原位置
+### RANDOM 总是回到原位置，或矿石迟迟没有补回
 
 通常是随机搜索没有找到候选格：
 
@@ -199,7 +226,13 @@ Blocks:
 - 候选坐标属于更高优先级的重叠区域；
 - 区域只有一个格，且 `Allow-Origin` 为 `false`。
 
+枯竭链开启时不会回退覆盖原位置，而会继续等待；如果矿区所有格子都是圆石或基岩，需等待至少一格恢复成石头。
+
 可使用 `/br check` 后点击方块，确认 BlockRegen 识别到的准确材质名称。
+
+### 石头不能继续挖成圆石
+
+检查 `/br regions` 是否显示 `Depletion chain`。还要确认区域同时配置了 `Respawn-Mode: RANDOM` 和 `Depletion-Chain.Enabled: true`，并且玩家具有 `blockregen.block.STONE`、`blockregen.block.COBBLESTONE` 以及区域权限。
 
 ### 配置后完全不能挖
 
@@ -213,7 +246,7 @@ Blocks:
 
 ### 哪些修改可以 `/br reload`
 
-`Blocklist.yml` 以及本分支新增的 `Respawn-Mode`、`Random-Respawn` 可以通过 `/br reload` 应用。手工修改区域的 `Min`、`Max` 或 `Presets` 后建议完整重启；预设增删也可以优先使用 `/br region add/remove` 命令。
+`Blocklist.yml` 以及本分支新增的 `Respawn-Mode`、`Random-Respawn`、`Depletion-Chain` 可以通过 `/br reload` 应用。手工修改区域的 `Min`、`Max` 或 `Presets` 后建议完整重启；预设增删也可以优先使用 `/br region add/remove` 命令。
 
 ## 八、回滚
 
@@ -222,4 +255,4 @@ Blocks:
 3. 确认 `plugins/` 中只剩一个 BlockRegen JAR。
 4. 启动并验证矿区。
 
-本功能没有改变 `Data.json` 的持久化格式；新增的区域字段被旧版忽略，但完整恢复配置备份最稳妥。
+本功能没有改变 `Data.json` 的格式；待恢复的基岩计时单独保存在 `plugins/BlockRegen/DepletionData.json`。回滚旧版前应恢复整个配置目录备份，避免遗留新版状态文件。

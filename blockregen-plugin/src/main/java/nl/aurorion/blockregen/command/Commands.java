@@ -829,6 +829,11 @@ public class Commands implements CommandExecutor {
                             .collect(Collectors.joining(", "));
                     message.append(String.format("  &7Random candidates: &f%s &7(attempts: &f%d&7, allow origin: &f%s&7)\n",
                             eligible, region.getRandomAttempts(), region.isRandomAllowOrigin()));
+                    if (region.isDepletionChainActive()) {
+                        message.append(String.format("  &7Depletion chain: &f%s &8-> &f%s &8-> &f%s &7(reset: &f%ds&7)\n",
+                                region.getDepletionBaseBlock(), region.getDepletionWornBlock(),
+                                region.getDepletionExhaustedBlock(), region.getDepletionResetDelay()));
+                    }
                 }
             } else if (area instanceof RegenerationWorld) {
                 RegenerationWorld world = (RegenerationWorld) area;

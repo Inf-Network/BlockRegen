@@ -1,5 +1,6 @@
 package nl.aurorion.blockregen.regeneration;
 
+import com.cryptomorin.xseries.XMaterial;
 import lombok.Getter;
 import lombok.extern.java.Log;
 import nl.aurorion.blockregen.AutoSaveTask;
@@ -7,8 +8,11 @@ import nl.aurorion.blockregen.BlockRegenPlugin;
 import nl.aurorion.blockregen.Pair;
 import nl.aurorion.blockregen.material.BlockRegenMaterial;
 import nl.aurorion.blockregen.preset.BlockPreset;
+import nl.aurorion.blockregen.regeneration.struct.DepletionReset;
 import nl.aurorion.blockregen.regeneration.struct.RegenerationProcess;
+import nl.aurorion.blockregen.regeneration.struct.SimpleLocation;
 import nl.aurorion.blockregen.region.struct.RegenerationArea;
+import nl.aurorion.blockregen.util.GsonHelper;
 import org.bukkit.Bukkit;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
@@ -30,6 +34,8 @@ public class RegenerationManager {
     private final BlockRegenPlugin plugin;
 
     private final Map<Block, RegenerationProcess> cache = new ConcurrentHashMap<>();
+
+    private final Map<SimpleLocation, DepletionReset> depletionResets = new ConcurrentHashMap<>();
 
     @Getter
     private AutoSaveTask autoSaveTask;
@@ -152,6 +158,29 @@ public class RegenerationManager {
         cache.remove(block);
     }
 
+    public void scheduleDepletionReset(@NotNull Block block,
+                                       @NotNull XMaterial exhaustedMaterial,
+                                       @NotNull XMaterial resetMaterial,
+                                       int delaySeconds) {
+        DepletionReset reset = new DepletionReset(block, exhaustedMaterial, resetMaterial,
+                Math.max(1L, delaySeconds) * 1000L);
+        SimpleLocation location = reset.getLocation();
+
+        DepletionReset previous = depletionResets.put(location, reset);
+        if (previous != null) {
+            previous.stop();
+        }
+
+        boolean started = reset.start(plugin, () -> depletionResets.remove(location, reset), false);
+        if (!started) {
+            depletionResets.remove(location, reset);
+        }
+    }
+
+    public boolean hasDepletionReset(@NotNull Block block) {
+        return depletionResets.containsKey(new SimpleLocation(block));
+    }
+
     public void startAutoSave() {
         this.autoSaveTask = new AutoSaveTask(plugin);
 
@@ -171,7 +200,13 @@ public class RegenerationManager {
 
     // Revert blocks before disabling
     public void revertAll() {
-        cache.values().forEach(RegenerationProcess::revertBlock);
+        cache.values().forEach(process -> {
+            process.stop();
+            if (!process.isDepletionSourceState()) {
+                process.revertBlock();
+            }
+        });
+        depletionResets.values().forEach(reset -> reset.prepareForShutdown(plugin));
     }
 
     // Can only be called from the main thread
@@ -194,6 +229,7 @@ public class RegenerationManager {
 
     public void save(boolean sync) {
         final File dataFile = new File(plugin.getDataFolder(), "/Data.json");
+        CompletableFuture<Void> depletionFuture = saveDepletionResets();
 
         if (cache.isEmpty()) {
             log.fine(() -> "No processes to save.");
@@ -205,6 +241,9 @@ public class RegenerationManager {
                 // Try to force delete.
                 //noinspection ResultOfMethodCallIgnored
                 dataFile.delete();
+            }
+            if (sync) {
+                depletionFuture.join();
             }
             return;
         }
@@ -223,10 +262,56 @@ public class RegenerationManager {
                 });
 
         if (sync) {
-            future.join();
+            CompletableFuture.allOf(future, depletionFuture).join();
         }
 
         log.fine(() -> "Saved " + finalCache.size() + " regeneration processes..");
+    }
+
+    private CompletableFuture<Void> saveDepletionResets() {
+        depletionResets.values().forEach(DepletionReset::refreshTimeLeft);
+        List<DepletionReset> resets = new ArrayList<>(depletionResets.values());
+        File dataFile = new File(plugin.getDataFolder(), "DepletionData.json");
+
+        return plugin.getGsonHelper().save(resets, dataFile.toPath())
+                .exceptionally(e -> {
+                    log.log(Level.SEVERE, "Could not save depletion resets: " + e.getMessage(), e);
+                    return null;
+                });
+    }
+
+    private void loadDepletionResets() {
+        depletionResets.values().forEach(DepletionReset::stop);
+        depletionResets.clear();
+
+        File dataFile = new File(plugin.getDataFolder(), "DepletionData.json");
+        List<DepletionReset> loaded;
+        try {
+            loaded = plugin.getGsonHelper().load(dataFile.getPath(), GsonHelper.mapList(DepletionReset.class));
+        } catch (RuntimeException e) {
+            log.log(Level.SEVERE, "Could not load depletion resets: " + e.getMessage(), e);
+            return;
+        }
+
+        if (loaded == null) {
+            return;
+        }
+
+        for (DepletionReset reset : loaded) {
+            if (reset == null || reset.getLocation() == null || !reset.convertLocation()) {
+                log.warning("Skipped a depletion reset because its world or location is unavailable.");
+                continue;
+            }
+
+            SimpleLocation location = reset.getLocation();
+            depletionResets.put(location, reset);
+            boolean started = reset.start(plugin, () -> depletionResets.remove(location, reset), true);
+            if (!started) {
+                depletionResets.remove(location, reset);
+            }
+        }
+
+        log.info("Loaded " + depletionResets.size() + " depletion reset(s)...");
     }
 
     private boolean convertProcess(@NotNull RegenerationProcess process) {
@@ -238,6 +323,9 @@ public class RegenerationManager {
     }
 
     public void load() {
+        // Restore exhausted blocks before pending RANDOM resource processes begin selecting candidate blocks.
+        loadDepletionResets();
+
         loadFromStorage().thenAcceptAsync(loadedProcesses ->
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     cache.clear();
@@ -293,5 +381,10 @@ public class RegenerationManager {
     @NotNull
     public Collection<RegenerationProcess> getCache() {
         return Collections.unmodifiableCollection(cache.values());
+    }
+
+    @NotNull
+    public Collection<DepletionReset> getDepletionResets() {
+        return Collections.unmodifiableCollection(depletionResets.values());
     }
 }

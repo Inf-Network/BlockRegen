@@ -22,6 +22,17 @@
 #   # Whether the position originally mined may also be selected by the random search.
 #   Allow-Origin: false
 #
+# Optional Hypixel-style consecutive mining for RANDOM regions:
+#   configured ore -> STONE -> COBBLESTONE -> BEDROCK -> STONE after 5 seconds
+# The ore respawn timer is independent and will keep retrying until an eligible random STONE is available.
+# Depletion-Chain:
+#   Enabled: false
+#   Base-Block: STONE
+#   Worn-Block: COBBLESTONE
+#   Exhausted-Block: BEDROCK
+#   # Seconds before the exhausted block returns to Base-Block. Range: 1-86400.
+#   Reset-Delay: 5
+#
 # Complete examples are available in docs/HYPIXEL_MINING_MODES_ZH_CN.md in the source repository.
 
 Regions: {}

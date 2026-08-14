@@ -1,5 +1,6 @@
 package nl.aurorion.blockregen.region.struct;
 
+import com.cryptomorin.xseries.XMaterial;
 import nl.aurorion.blockregen.material.BlockRegenMaterial;
 import nl.aurorion.blockregen.preset.material.TargetMaterial;
 import org.bukkit.Location;
@@ -11,8 +12,11 @@ import org.junit.jupiter.api.Test;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.*;
 
@@ -109,6 +113,49 @@ class RegenerationRegionTests {
         Block selected = region.selectRespawnBlock(original, replacement, coordinates(1, 0, 0), block -> false);
 
         assertSame(original, selected);
+    }
+
+    @Test
+    void randomCandidateLookupCanReportTemporaryExhaustion() {
+        region.setRespawnMode(RespawnMode.RANDOM);
+        region.setRandomAttempts(1);
+        when(replacement.check(candidate)).thenReturn(true);
+
+        Block selected = region.findRespawnBlock(original, replacement, coordinates(1, 0, 0), block -> false);
+
+        assertNull(selected);
+    }
+
+    @Test
+    void depletionChainOnlyActivatesInRandomMode() {
+        region.setDepletionChainEnabled(true);
+
+        assertFalse(region.isDepletionChainActive());
+        assertNull(region.getNextDepletionMaterial(XMaterial.STONE));
+
+        region.setRespawnMode(RespawnMode.RANDOM);
+
+        assertTrue(region.isDepletionChainActive());
+    }
+
+    @Test
+    void depletionChainMovesBaseToWornAndWornToExhausted() {
+        region.setRespawnMode(RespawnMode.RANDOM);
+        region.setDepletionChainEnabled(true);
+
+        assertEquals(XMaterial.COBBLESTONE, region.getNextDepletionMaterial(XMaterial.STONE));
+        assertEquals(XMaterial.BEDROCK, region.getNextDepletionMaterial(XMaterial.COBBLESTONE));
+        assertNull(region.getNextDepletionMaterial(XMaterial.BEDROCK));
+        assertNull(region.getNextDepletionMaterial(XMaterial.DIRT));
+    }
+
+    @Test
+    void depletionResetDelayIsClamped() {
+        region.setDepletionResetDelay(0);
+        assertEquals(1, region.getDepletionResetDelay());
+
+        region.setDepletionResetDelay(Integer.MAX_VALUE);
+        assertEquals(RegenerationRegion.MAX_DEPLETION_RESET_DELAY, region.getDepletionResetDelay());
     }
 
     private Block blockAt(int x, int y, int z) {
