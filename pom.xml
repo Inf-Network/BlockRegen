@@ -5,7 +5,7 @@
 
     <groupId>nl.aurorion.blockregen</groupId>
     <artifactId>BlockRegen</artifactId>
-    <version>3.33.1-inf.2</version>
+    <version>3.33.1-inf.4</version>
     <modules>
         <module>blockregen-version</module>
         <module>blockregen-common</module>
@@ -26,6 +26,7 @@
         <lombok.version>1.18.46</lombok.version>
         <project.dependencies.jobs.version>5.2.4.0</project.dependencies.jobs.version>
         <project.dependencies.residence.version>5.1.6.0</project.dependencies.residence.version>
+        <project.dependencies.skyblock-api.version>1.0.0</project.dependencies.skyblock-api.version>
     </properties>
 
     <build>
@@ -94,6 +95,20 @@
                             <groupId>com.bekvon.bukkit</groupId>
                             <artifactId>Residence</artifactId>
                             <version>${project.dependencies.residence.version}</version>
+                            <packaging>jar</packaging>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>skyblock-api</id>
+                        <phase>initialize</phase>
+                        <goals>
+                            <goal>install-file</goal>
+                        </goals>
+                        <configuration>
+                            <file>blockregen-plugin/lib/skyblock-api-${project.dependencies.skyblock-api.version}.jar</file>
+                            <groupId>net.infnetwork.skyblock</groupId>
+                            <artifactId>skyblock-api</artifactId>
+                            <version>${project.dependencies.skyblock-api.version}</version>
                             <packaging>jar</packaging>
                         </configuration>
                     </execution>

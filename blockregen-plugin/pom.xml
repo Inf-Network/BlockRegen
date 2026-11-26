@@ -5,7 +5,7 @@
     <parent>
         <artifactId>BlockRegen</artifactId>
         <groupId>nl.aurorion.blockregen</groupId>
-        <version>3.33.1-inf.2</version>
+        <version>3.33.1-inf.4</version>
     </parent>
     <modelVersion>4.0.0</modelVersion>
 
@@ -26,6 +26,10 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.13.0</version>
+                <configuration>
+                    <!-- The Skyblock-Core API uses records; the plugin targets Paper 1.21+, which runs on Java 21. -->
+                    <release>21</release>
+                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -105,43 +109,43 @@
         <dependency>
             <groupId>nl.aurorion.blockregen</groupId>
             <artifactId>blockregen-common</artifactId>
-            <version>3.33.1-inf.2</version>
+            <version>3.33.1-inf.4</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>nl.aurorion.blockregen</groupId>
             <artifactId>blockregen-conditional</artifactId>
-            <version>3.33.1-inf.2</version>
+            <version>3.33.1-inf.4</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>nl.aurorion.blockregen</groupId>
             <artifactId>blockregen-version</artifactId>
-            <version>3.33.1-inf.2</version>
+            <version>3.33.1-inf.4</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>nl.aurorion.blockregen</groupId>
             <artifactId>blockregen-legacy</artifactId>
-            <version>3.33.1-inf.2</version>
+            <version>3.33.1-inf.4</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>nl.aurorion.blockregen</groupId>
             <artifactId>blockregen-ancient</artifactId>
-            <version>3.33.1-inf.2</version>
+            <version>3.33.1-inf.4</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>nl.aurorion.blockregen</groupId>
             <artifactId>blockregen-modern</artifactId>
-            <version>3.33.1-inf.2</version>
+            <version>3.33.1-inf.4</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>nl.aurorion.blockregen</groupId>
             <artifactId>blockregen-pink</artifactId>
-            <version>3.33.1-inf.2</version>
+            <version>3.33.1-inf.4</version>
             <scope>compile</scope>
         </dependency>
         <!-- Spigot API -->
@@ -221,6 +225,13 @@
             <scope>provided</scope>
         </dependency>
         <!-- https://mvnrepository.com/artifact/org.hamcrest/hamcrest-library -->
+        <dependency>
+            <!-- Optional Skyblock-Core Item Stash hook; its classes are only loaded when Skyblock-Core is enabled. -->
+            <groupId>net.infnetwork.skyblock</groupId>
+            <artifactId>skyblock-api</artifactId>
+            <version>${project.dependencies.skyblock-api.version}</version>
+            <scope>provided</scope>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter-api</artifactId>

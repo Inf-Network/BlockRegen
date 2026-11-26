@@ -22,7 +22,6 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
 import org.bukkit.entity.ExperienceOrb;
-import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
@@ -527,8 +526,8 @@ public class RegenerationEventHandlerImpl implements RegenerationEventHandler {
                 }
             }
 
-            // Drop/give all the items & experience at once
-            giveItems(drops, state, player);
+            // Give all the items at once: through the Skyblock-Core stash when available, else the original path.
+            plugin.getBlockRewardDeliveryCoordinator().deliver(drops, state, player);
             giveExp(block.getLocation(), player, experience.get(), preset.isDropNaturally(), preset.isApplyMending());
 
             // Trigger Jobs Break if enabled
@@ -586,40 +585,5 @@ public class RegenerationEventHandlerImpl implements RegenerationEventHandler {
                 player.giveExp(amount);
             }
         }
-    }
-
-    private void giveItems(Map<ItemStack, Boolean> itemStacks, BlockState blockState, Player player) {
-        Bukkit.getScheduler().runTask(plugin, () -> {
-            List<Item> items = new ArrayList<>();
-
-            for (Map.Entry<ItemStack, Boolean> entry : itemStacks.entrySet()) {
-                ItemStack item = entry.getKey();
-
-                if (entry.getValue()) {
-                    log.fine(() -> "Dropping item " + item.getType() + "x" + item.getAmount());
-
-                    Location location = blockState.getLocation().clone().add(.5, .5, .5);
-                    items.add(plugin.getVersionManager().getMethods().createDroppedItem(location, item));
-                } else {
-                    log.fine(() -> "Giving item " + item.getType() + "x" + item.getAmount());
-
-                    Map<Integer, ItemStack> left = player.getInventory().addItem(item);
-                    if (!left.isEmpty()) {
-                        if (plugin.getConfig().getBoolean("Drop-Items-When-Full", true)) {
-                            log.fine(() -> "Inventory full. Dropping item on the ground.");
-
-                            Message.INVENTORY_FULL_DROPPED.send(player);
-
-                            ItemStack leftStack = left.get(left.keySet().iterator().next());
-                            items.add(plugin.getVersionManager().getMethods().createDroppedItem(player.getLocation(), leftStack));
-                        } else {
-                            Message.INVENTORY_FULL_LOST.send(player);
-                        }
-                    }
-                }
-            }
-
-            plugin.getVersionManager().getMethods().handleDropItemEvent(player, blockState, items);
-        });
     }
 }

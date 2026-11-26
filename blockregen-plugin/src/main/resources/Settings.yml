@@ -70,3 +70,16 @@ Auto-Save:
   Enabled: true
   # Interval in seconds
   Interval: 600
+
+# Optional Skyblock-Core Item Stash delivery for BlockRegen's final item reward batch.
+# Items go to the inventory first and overflow into the player's Skyblock-Core stash (per profile).
+# Skyblock-Core is a soft dependency: when it or its service is unavailable, BlockRegen
+# keeps its original inventory / ground-drop behavior.
+integrations:
+  skyblock-core-item-stash:
+    enabled: true
+    fallback: ORIGINAL_DELIVERY
+    notify-stashed: true
+    messages:
+      stashed: '&e背包已满，&f%amount% &e个采集奖励已进入暂存。'
+      fallback: '&c暂存当前不可用，奖励已按原方式掉落。'

@@ -5,6 +5,7 @@ import nl.aurorion.blockregen.compatibility.CompatibilityManager;
 import nl.aurorion.blockregen.configuration.Files;
 import nl.aurorion.blockregen.drop.ItemManager;
 import nl.aurorion.blockregen.event.EventManager;
+import nl.aurorion.blockregen.integration.skyblockcore.BlockRewardDeliveryCoordinator;
 import nl.aurorion.blockregen.material.MaterialManager;
 import nl.aurorion.blockregen.particle.ParticleManager;
 import nl.aurorion.blockregen.preset.PresetManager;
@@ -68,4 +69,6 @@ public interface BlockRegenPlugin extends Plugin {
     XMaterial getBlockType(Block block);
 
     @NotNull CompatibilityManager getCompatibilityManager();
+
+    @NotNull BlockRewardDeliveryCoordinator getBlockRewardDeliveryCoordinator();
 }

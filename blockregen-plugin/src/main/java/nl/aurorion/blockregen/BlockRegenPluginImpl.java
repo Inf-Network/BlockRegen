@@ -9,6 +9,7 @@ import nl.aurorion.blockregen.compatibility.CompatibilityManager;
 import nl.aurorion.blockregen.configuration.Files;
 import nl.aurorion.blockregen.drop.ItemManager;
 import nl.aurorion.blockregen.event.EventManager;
+import nl.aurorion.blockregen.integration.skyblockcore.BlockRewardDeliveryCoordinator;
 import nl.aurorion.blockregen.listener.DebugListener;
 import nl.aurorion.blockregen.listener.PhysicsListener;
 import nl.aurorion.blockregen.listener.PlayerListener;
@@ -102,6 +103,9 @@ public class BlockRegenPluginImpl extends JavaPlugin implements Listener, BlockR
     private final CompatibilityManager compatibilityManager = new CompatibilityManager(this);
 
     @Getter
+    private final BlockRewardDeliveryCoordinator blockRewardDeliveryCoordinator = new BlockRewardDeliveryCoordinator(this);
+
+    @Getter
     private final RegenerationEventHandler regenerationEventHandler = new RegenerationEventHandlerImpl(this);
 
     @Getter
@@ -140,6 +144,7 @@ public class BlockRegenPluginImpl extends JavaPlugin implements Listener, BlockR
         particleManager.addParticle("mystic_glare", new MysticGlare(this));
 
         Message.load();
+        blockRewardDeliveryCoordinator.reload();
 
         // Register all default conditions
         DefaultConditions.all().forEach(pair -> presetManager.getConditions().addProvider(pair.getFirst(), pair.getSecond()));
@@ -183,6 +188,7 @@ public class BlockRegenPluginImpl extends JavaPlugin implements Listener, BlockR
         finishedLoading = true;
 
         registerListeners();
+        blockRewardDeliveryCoordinator.start();
 
         Objects.requireNonNull(getCommand("blockregen")).setExecutor(new Commands(this));
 
@@ -244,6 +250,7 @@ public class BlockRegenPluginImpl extends JavaPlugin implements Listener, BlockR
 
         files.getMessages().load();
         Message.load();
+        blockRewardDeliveryCoordinator.reload();
 
         files.getBlockList().load();
         presetManager.initialLoad();
@@ -274,6 +281,8 @@ public class BlockRegenPluginImpl extends JavaPlugin implements Listener, BlockR
 
     @Override
     public void onDisable() {
+        blockRewardDeliveryCoordinator.close();
+
         if (regenerationManager.getAutoSaveTask() != null) {
             regenerationManager.getAutoSaveTask().stop();
         }
@@ -291,6 +300,7 @@ public class BlockRegenPluginImpl extends JavaPlugin implements Listener, BlockR
     private void registerListeners() {
         PluginManager pluginManager = this.getServer().getPluginManager();
         pluginManager.registerEvents(regenerationListener, this);
+        pluginManager.registerEvents(blockRewardDeliveryCoordinator, this);
 
         // BlockPhysicsEvent#getSourceBlock is only present on >1.13.2
         // On lower versions simply disable all the features related to physics.

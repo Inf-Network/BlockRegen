@@ -11,6 +11,7 @@ import nl.aurorion.blockregen.compatibility.CompatibilityManager;
 import nl.aurorion.blockregen.configuration.Files;
 import nl.aurorion.blockregen.drop.ItemManager;
 import nl.aurorion.blockregen.event.EventManager;
+import nl.aurorion.blockregen.integration.skyblockcore.BlockRewardDeliveryCoordinator;
 import nl.aurorion.blockregen.material.MaterialManager;
 import nl.aurorion.blockregen.particle.ParticleManager;
 import nl.aurorion.blockregen.preset.PresetManager;
@@ -67,6 +68,11 @@ public class MockBlockRegenPlugin implements BlockRegenPlugin {
 
     @Getter
     private final CompatibilityManager compatibilityManager = new CompatibilityManager(this);
+
+    @Override
+    public @NotNull BlockRewardDeliveryCoordinator getBlockRewardDeliveryCoordinator() {
+        throw new UnsupportedOperationException("not used by these tests");
+    }
 
     @Override
     public void reload(CommandSender sender) {
